@@ -59,6 +59,34 @@ export async function applyCloudRows(rows){
  });
 }
 
+// Perbarui hanya URL foto produk dari snapshot server. Stok, harga,
+ // nama, antrean lokal, dan foto lokal tidak disentuh.
+export async function updateProductPhotoUrls(products){
+ const database=await openDB();
+ return new Promise((resolve,reject)=>{
+  const tx=database.transaction(['products'],'readwrite');
+  const store=tx.objectStore('products');
+  let updated=0;
+  for(const remote of products||[]){
+   if(!remote?.id)continue;
+   const req=store.get(String(remote.id));
+   req.onsuccess=()=>{
+    const local=req.result;
+    if(!local)return;
+    const next=String(remote.photoUrl||'').trim()||null;
+    if((local.photoUrl||null)!==next){
+     local.photoUrl=next;
+     store.put(local);
+     updated++;
+    }
+   };
+  }
+  tx.oncomplete=()=>resolve({updated});
+  tx.onerror=()=>reject(tx.error);
+  tx.onabort=()=>reject(tx.error||new Error('Pembaruan URL foto dibatalkan'));
+ });
+}
+
 // Terapkan katalog perangkat kasir secara lokal tanpa antrean cloud.
 export async function replaceDeviceCatalog(products,categories){
  const database=await openDB();
