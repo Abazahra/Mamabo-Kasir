@@ -92,7 +92,7 @@ async function inspectLocalSyncQueue(){
   }).join('');
   const detail=queue.slice(0,250).map(item=>'<tr><td>'+htmlSafe(QUEUE_LABELS[item.entity]||item.entity||'Tidak diketahui')+'</td><td>'+htmlSafe(item.operation||'upsert')+'</td><td><code>'+htmlSafe(item.recordId||'-')+'</code></td><td>'+htmlSafe(item.createdAt?new Date(item.createdAt).toLocaleString('id-ID'):'-')+'</td><td>'+htmlSafe(queueItemDescription(item))+'</td></tr>').join('');
   const wrap=document.createElement('div');wrap.className='modal-backdrop';
-  wrap.innerHTML='<section class="modal queue-inspector"><h2>Pemeriksaan Antrean Lokal</h2><p class="muted">Pemeriksaan hanya membaca IndexedDB pada perangkat ini. Tidak ada record yang dikirim, diubah, atau dihapus.</p><h3>Total antrean: '+queue.length+' perubahan</h3>'+(queue.length?'<div class="table-wrap"><table><thead><tr><th>Jenis Data</th><th>Total</th><th>Hapus</th><th>Simpan/Ubah</th><th>Tertua</th><th>Terbaru</th></tr></thead><tbody>'+rows+'</tbody></table></div><h3 style="margin-top:20px">Rincian antrean (maksimal 250 item tertua)</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Aksi</th><th>Record ID</th><th>Waktu</th><th>Ringkasan</th></tr></thead><tbody>'+detail+'</tbody></table></div>'+(queue.length>250?'<p class="muted">Masih ada '+(queue.length-250)+' item lain; belum ditampilkan pada rincian.</p>':''):'<p class="empty">Tidak ada antrean lokal. Tidak ada perubahan tertunda.</p>')+'<p class="muted">Catatan: antrean Shift ditampilkan apa adanya. Jangan menghapus antrean secara manual sebelum isi dan statusnya diverifikasi.</p><div class="modal-actions"><button class="secondary" id="reconcileCatalogQueue">Cocokkan Katalog dengan Cloud</button><button class="secondary" id="cleanupDemoR17">Backup & Bersihkan 5 Kategori Demo</button><button class="secondary" id="refreshQueueReport">Perbarui</button><button class="primary" id="closeQueueReport">Tutup</button></div></section>';
+  wrap.innerHTML='<section class="modal queue-inspector"><h2>Pemeriksaan Antrean Lokal</h2><p class="muted">Pemeriksaan hanya membaca IndexedDB pada perangkat ini. Tidak ada record yang dikirim, diubah, atau dihapus.</p><h3>Total antrean: '+queue.length+' perubahan</h3>'+(queue.length?'<div class="table-wrap"><table><thead><tr><th>Jenis Data</th><th>Total</th><th>Hapus</th><th>Simpan/Ubah</th><th>Tertua</th><th>Terbaru</th></tr></thead><tbody>'+rows+'</tbody></table></div><h3 style="margin-top:20px">Rincian antrean (maksimal 250 item tertua)</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Aksi</th><th>Record ID</th><th>Waktu</th><th>Ringkasan</th></tr></thead><tbody>'+detail+'</tbody></table></div>'+(queue.length>250?'<p class="muted">Masih ada '+(queue.length-250)+' item lain; belum ditampilkan pada rincian.</p>':''):'<p class="empty">Tidak ada antrean lokal. Tidak ada perubahan tertunda.</p>')+'<p class="muted">Catatan: antrean Shift ditampilkan apa adanya. Jangan menghapus antrean secara manual sebelum isi dan statusnya diverifikasi.</p><div class="modal-actions"><button class="secondary" id="reconcileCatalogQueue">Cocokkan Katalog dengan Cloud</button><button class="secondary" id="cleanupDemoR17">Backup & Bersihkan 5 Kategori Demo</button><button class="secondary" id="inspectShiftQueue">Lihat Detail Shift (aman)</button><button class="secondary" id="refreshQueueReport">Perbarui</button><button class="primary" id="closeQueueReport">Tutup</button></div></section>';
   document.body.append(wrap);
   wrap.querySelector('#closeQueueReport').onclick=()=>wrap.remove();
   wrap.querySelector('#cleanupDemoR17').onclick=async()=>{
@@ -104,6 +104,26 @@ async function inspectLocalSyncQueue(){
     alert('Pembersihan selesai. Kategori lokal dihapus: '+result.categoriesRemoved+'. Antrean kategori dibersihkan: '+result.categoryQueueRemoved+'. Sisa kategori lokal: '+result.remainingCategories+'. Sisa antrean kategori: '+result.remainingCategoryQueue+'.');
     inspectLocalSyncQueue();
    }catch(error){btn.disabled=false;btn.textContent='Backup & Bersihkan 5 Kategori Demo';alert('Pembersihan dibatalkan atau gagal: '+(error.message||error));}
+  };
+
+  wrap.querySelector('#inspectShiftQueue').onclick=async()=>{
+   const btn=wrap.querySelector('#inspectShiftQueue');btn.disabled=true;btn.textContent='Membaca record Shift…';
+   try{
+    const pending=(await all('syncQueue')).filter(x=>x.entity==='shifts');
+    const local=await all('shifts');
+    const report=pending.map(item=>({
+     queueId:item.id??null,recordId:item.recordId,operation:item.operation||'upsert',
+     createdAt:item.createdAt?new Date(item.createdAt).toISOString():null,
+     queuedPayload:item.payload||null,
+     currentLocalRecord:local.find(row=>String(row.id)===String(item.recordId))||null
+    }));
+    const detail=document.createElement('div');detail.className='modal-backdrop';
+    detail.innerHTML='<section class="modal queue-inspector"><h2>Detail Antrean Shift (hanya baca)</h2><p class="muted">Informasi di bawah dibaca dari IndexedDB. Tidak ada data yang dikirim, diubah, atau dihapus.</p><pre id="shiftQueueJson" style="white-space:pre-wrap;overflow:auto;max-height:55vh;font-size:12px;background:var(--surface-2,#f4f5f8);padding:12px;border-radius:8px"></pre><div class="modal-actions"><button class="primary" id="closeShiftQueueDetail">Tutup</button></div></section>';
+    detail.querySelector('#shiftQueueJson').textContent=JSON.stringify(report,null,2);
+    document.body.append(detail);
+    detail.querySelector('#closeShiftQueueDetail').onclick=()=>detail.remove();
+   }catch(error){alert('Gagal membaca detail Shift: '+(error.message||error));}
+   finally{btn.disabled=false;btn.textContent='Lihat Detail Shift (aman)';}
   };
   wrap.querySelector('#refreshQueueReport').onclick=()=>{wrap.remove();inspectLocalSyncQueue();};
   wrap.querySelector('#reconcileCatalogQueue').onclick=async()=>{
