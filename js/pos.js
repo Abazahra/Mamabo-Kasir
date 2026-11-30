@@ -1,6 +1,6 @@
 import {all,put,atomic,uid} from './db.js?v=photo-refresh-2';
-import {sharedDrawerSnapshot as deviceDrawerSnapshot,appendSharedDrawerEvent,resolveSharedDrawerEvent,flushPendingSharedDrawerEvents,supervisorSharedDrawerControl,syncSharedDrawerSourceRecord} from './device-pairing.js?v=shared-drawer-9';
-import {cloudStatus,sharedDrawerSnapshot as ownerDrawerSnapshot,openSharedDrawer,closeSharedDrawer,appendOwnerDrawerEvent,resolveOwnerDrawerEvent,flushPendingOwnerDrawerEvents,reviewSharedDrawerPendingEvents,syncOwnerSharedDrawerSourceRecord} from './cloud-sync.js?v=photo-content-hash-4';
+import {sharedDrawerSnapshot as deviceDrawerSnapshot,sharedDrawerHistory as deviceDrawerHistory,appendSharedDrawerEvent,resolveSharedDrawerEvent,flushPendingSharedDrawerEvents,supervisorSharedDrawerControl,syncSharedDrawerSourceRecord} from './device-pairing.js?v=drawer-history-1';
+import {cloudStatus,sharedDrawerSnapshot as ownerDrawerSnapshot,sharedDrawerHistory as ownerDrawerHistory,openSharedDrawer,closeSharedDrawer,appendOwnerDrawerEvent,resolveOwnerDrawerEvent,flushPendingOwnerDrawerEvents,reviewSharedDrawerPendingEvents,syncOwnerSharedDrawerSourceRecord} from './cloud-sync.js?v=drawer-history-1';
 const $=s=>document.querySelector(s), rp=n=>'Rp '+Math.round(n||0).toLocaleString('id-ID'), now=()=>new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'});
 let cart=[],disc=0,discType='rp',tax=false,round=0,customerId='';
 const photoCache=new Map();
@@ -142,8 +142,20 @@ async function receiptPrint(t){
 export async function mountShift(root,user){
  const shifts=await all('shifts'),s=shiftForUser(shifts,user),deviceId=currentDeviceId();
  const legacyOpen=deviceId?shifts.filter(x=>x.userId===user.id&&x.status==='open'&&!x.deviceId):[];
- root.innerHTML='<h1>Shift & Laci Kas</h1><p class="sub">Laci kas bersama toko dan aktivitas kas</p><section class="panel" id="shiftPanel"></section>';
+ root.innerHTML='<h1>Shift & Laci Kas</h1><p class="sub">Laci kas bersama toko dan aktivitas kas</p><div class="actions"><button class="secondary" id="openDrawerHistory">Riwayat Laci Kas</button></div><section class="panel" id="shiftPanel"></section>';
  const p=$('#shiftPanel');
+ $('#openDrawerHistory').onclick=async()=>{
+  const btn=$('#openDrawerHistory');btn.disabled=true;
+  try{
+   const rows=user.sharedDrawerSession?await deviceDrawerHistory():await ownerDrawerHistory();
+   const modal=document.createElement('div');modal.className='modal-backdrop';
+   const fmt=v=>v?new Date(v).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}):'-';
+   modal.innerHTML='<section class="modal" style="width:min(960px,96vw);max-height:85vh;overflow:auto"><div class="actions" style="justify-content:space-between"><h2>Riwayat Laci Kas Bersama</h2><button class="secondary" id="closeDrawerHistory">Tutup</button></div><p class="muted">Riwayat baca-saja dari server. Maksimal 100 sesi terakhir.</p><div id="drawerHistoryRows"></div></section>';
+   document.body.append(modal);modal.querySelector('#closeDrawerHistory').onclick=()=>modal.remove();
+   modal.querySelector('#drawerHistoryRows').innerHTML=rows.length?rows.map(row=>'<article class="panel"><h3>Penutupan · '+esc(fmt(row.closed_at))+'</h3><p>Dibuka '+esc(fmt(row.opened_at))+' oleh '+esc(row.opened_by||'-')+'</p><p>Ditutup oleh <b>'+esc(row.closed_by||'-')+'</b></p><div class="grid"><div class="stat"><span>Modal awal</span><strong>'+rp(row.opening_cash)+'</strong></div><div class="stat"><span>Saldo sistem</span><strong>'+rp(row.expected_cash)+'</strong></div><div class="stat"><span>Uang fisik</span><strong>'+rp(row.counted_cash)+'</strong></div><div class="stat"><span>Selisih</span><strong>'+rp(row.difference)+'</strong></div></div><details><summary>Aktivitas laci ('+(row.events||[]).length+')</summary>'+((row.events||[]).map(e=>'<p>'+esc(fmt(e.occurred_at))+' · '+esc(e.actor_name||'-')+' · '+esc(e.event_type)+' · '+rp(e.amount)+' · '+esc(e.note||'')+' · '+esc(e.resolution_status)+'</p>').join('')||'<p class="muted">Tidak ada aktivitas.</p>')+'</details></article>').join(''):'<p class="muted">Belum ada sesi laci yang ditutup.</p>';
+  }catch(err){toast('Riwayat laci tidak dapat dimuat: '+(err.message||err));}
+  finally{btn.disabled=false;}
+ };
  if(user.sharedDrawerSession&&deviceId){
   if(navigator.onLine){try{await flushPendingSharedDrawerEvents();}catch{}}
   const pendingDrawer=JSON.parse(localStorage.getItem('mambo_pending_drawer_events')||'[]');if(pendingDrawer.length){p.innerHTML='<div class="notice"><b>Ada '+pendingDrawer.length+' pergerakan kas yang belum tersinkron.</b><p>Saldo laci belum dapat dipastikan. Periksa koneksi dan muat ulang menu sebelum mencatat aktivitas baru.</p></div>';return;}
