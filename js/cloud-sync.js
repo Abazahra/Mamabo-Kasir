@@ -49,12 +49,11 @@ async function archiveVerifiedLocalDemoShift(queueItem){
    const qs=tx.objectStore('syncQueue'),ss=tx.objectStore('shifts');
    const qr=qs.getAll(),sr=ss.get(String(queueItem.recordId));
    let valid=false;
-   qr.onsuccess=()=>{const rows=qr.result||[];if(rows.length===1&&rows[0].id===queueItem.id&&rows[0].entity==='shifts'&&rows[0].operation==='upsert')valid=true;else tx.abort();};
-   sr.onsuccess=()=>{if(!isDemo(sr.result)||!exact(p,sr.result))tx.abort();};
+   qr.onsuccess=()=>{const rows=qr.result||[];if(rows.length===1&&rows[0].id===queueItem.id&&rows[0].entity==='shifts'&&rows[0].operation==='upsert'&&String(rows[0].recordId)===String(queueItem.recordId)&&exact(rows[0].payload,p))valid=true;else tx.abort();};
+   sr.onsuccess=()=>{if(!valid||!isDemo(sr.result)||!exact(p,sr.result))tx.abort();};
    tx.oncomplete=()=>resolve();
    tx.onerror=()=>reject(tx.error||new Error('Arsip Shift demo gagal.'));
    tx.onabort=()=>reject(tx.error||new Error('Data berubah saat pemeriksaan. Tidak ada antrean yang dihapus.'));
-   tx.addEventListener('complete',()=>{});
    tx.objectStore('syncQueue').delete(queueItem.id);
    tx.objectStore('shifts').delete(String(queueItem.recordId));
   });
@@ -68,18 +67,18 @@ export async function cloudSignInOwner(email,password){
  const key=cfg.key||'sb_publishable_P6RPUvaz7-ivBQWiU925zQ_M2ZkDaz0';
  await configureCloud(url,key,'');
  if(!client)throw Error('Koneksi aplikasi belum siap.');
- const pending=await all('syncQueue');
- if(pending.length){
-  if(pending.length!==1||pending[0].entity!=='shifts')throw Error('Masih ada perubahan lokal yang belum tersinkron. Login dihentikan agar data tidak tertimpa.');
-  await archiveVerifiedLocalDemoShift(pending[0]);
-  const remaining=await all('syncQueue');
-  if(remaining.length)throw Error('Masih ada antrean lokal setelah arsip demo. Login dihentikan demi keamanan.');
- }
  suppressAuthSync=true;
  const {data,error}=await client.auth.signInWithPassword({email,password});
  if(error){suppressAuthSync=false;throw error;}
  session=data.session;
  try{
+  const pending=await all('syncQueue');
+  if(pending.length){
+   if(pending.length!==1||pending[0].entity!=='shifts')throw Error('Masih ada perubahan lokal yang belum tersinkron. Login dihentikan agar data tidak tertimpa.');
+   await archiveVerifiedLocalDemoShift(pending[0]);
+   const remaining=await all('syncQueue');
+   if(remaining.length)throw Error('Masih ada antrean lokal setelah arsip demo. Login dihentikan demi keamanan.');
+  }
   const boot=await client.rpc('mambo_owner_bootstrap',{p_store_name:'MAMBO KASIR'});
   if(boot.error)throw boot.error;
   storeId=boot.data?.store_id||null;
