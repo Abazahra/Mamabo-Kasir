@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Generate WhatsApp product preview pages
+        run: node scripts/generate-product-share-pages.mjs
       - name: Generate installable app icons
         run: |
           sudo apt-get update
