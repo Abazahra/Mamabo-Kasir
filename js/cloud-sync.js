@@ -246,17 +246,23 @@ export async function publishPublicCatalog(products,categories,settings,mode='se
  if(!client||!session||!storeId)throw Error('Login Supabase sebagai pemilik toko diperlukan untuk menerbitkan katalog.');
  const visible=mode==='selected'?products.filter(p=>p.publicVisible===true):[];
  const categoryName=id=>categories.find(c=>c.id===id)?.name||'Lainnya';
+ // Preserve the already-published image URL when this device has no local photo blob.
+ // A checkbox-only catalog update must never overwrite image_url with null.
+ const {data:existingRows,error:existingError}=await client.from('mambo_public_catalog_products').select('product_id,image_url').eq('store_id',storeId);
+ if(existingError)throw existingError;
+ const existingImageByProduct=new Map((existingRows||[]).map(row=>[String(row.product_id),row.image_url||null]));
  const rows=[];
  for(const p of visible){
-  let image_url=null;
+  const productId=String(p.id);
+  let image_url=existingImageByProduct.get(productId)||null;
   if(p.photo){
    const ext=String(p.photoType||'image/jpeg').split('/')[1]?.replace(/[^a-z0-9]/gi,'')||'jpg';
-   const path=storeId+'/'+p.id+'.'+ext;
+   const path=storeId+'/'+productId+'.'+ext;
    const {error:uploadError}=await client.storage.from('mambo-product-images').upload(path,new Blob([p.photo],{type:p.photoType||'image/jpeg'}),{upsert:true,contentType:p.photoType||'image/jpeg',cacheControl:'3600'});
    if(uploadError)throw uploadError;
    image_url=client.storage.from('mambo-product-images').getPublicUrl(path).data.publicUrl;
   }
-  rows.push({store_id:storeId,product_id:String(p.id),sku:String(p.sku||''),name:String(p.name||''),category_name:categoryName(p.categoryId),price:Number(p.price||0),image_url,updated_at:new Date().toISOString()});
+  rows.push({store_id:storeId,product_id:productId,sku:String(p.sku||''),name:String(p.name||''),category_name:categoryName(p.categoryId),price:Number(p.price||0),image_url,updated_at:new Date().toISOString()});
  }
  const {error:settingsError}=await client.from('mambo_public_catalog_settings').upsert({store_id:storeId,store_name:String(settings.storeName||'MAMBO KASIR'),whatsapp:String(settings.catalogWhatsapp||settings.phone||''),tagline:String(settings.catalogTagline||'Pesan produk favorit Anda')},{onConflict:'store_id'});
  if(settingsError)throw settingsError;
