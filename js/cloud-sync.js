@@ -244,7 +244,7 @@ export async function cloudPull(){await ensureClient();if(!client||!session)thro
 export async function publishPublicCatalog(products,categories,settings,mode='selected'){
  await ensureClient();
  if(!client||!session||!storeId)throw Error('Login Supabase sebagai pemilik toko diperlukan untuk menerbitkan katalog.');
- const visible=products.filter(p=>mode==='all'||(mode==='selected'&&p.publicVisible===true));
+ const visible=mode==='selected'?products.filter(p=>p.publicVisible===true):[];
  const categoryName=id=>categories.find(c=>c.id===id)?.name||'Lainnya';
  const rows=[];
  for(const p of visible){
