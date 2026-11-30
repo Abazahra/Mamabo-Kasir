@@ -201,12 +201,14 @@
 }
 
 
-/* Final POS image framing: use a square frame and never crop product artwork */
+/* Final POS image framing: fixed responsive frame prevents grid auto-row from cropping images */
 .pos-product-media{
   width:100%!important;
-  height:auto!important;
-  min-height:0!important;
-  aspect-ratio:1 / 1!important;
+  height:clamp(145px,14.2vw,195px)!important;
+  min-height:145px!important;
+  max-height:195px!important;
+  aspect-ratio:auto!important;
+  flex:0 0 auto!important;
   overflow:hidden!important;
   display:grid!important;
   place-items:center!important;
