@@ -229,3 +229,26 @@
   display:grid!important;
   place-items:center!important;
 }
+
+
+/* Mobile-only POS artwork frame: square image area; keep desktop sizing unchanged */
+@media (max-width: 680px){
+  .pos-product-media{
+    width:100%!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    aspect-ratio:1 / 1!important;
+    flex:0 0 auto!important;
+    overflow:hidden!important;
+  }
+  .pos-product-media .pos-product-photo{
+    width:100%!important;
+    height:100%!important;
+    max-width:100%!important;
+    max-height:100%!important;
+    aspect-ratio:auto!important;
+    object-fit:contain!important;
+    object-position:center center!important;
+  }
+}
