@@ -273,6 +273,12 @@ export async function createCashierPairCode(label='Perangkat Kasir'){
 }
 
 
+export async function sharedDrawerHistory(){
+ await ensureClient();
+ if(!client||!session||!storeId)throw Error('Login Cloud sebagai Owner diperlukan.');
+ const {data,error}=await client.rpc('mambo_shared_drawer_history',{p_store_id:storeId});
+ if(error)throw error;return Array.isArray(data?.sessions)?data.sessions:[];
+}
 export async function sharedDrawerSnapshot(){
  await ensureClient();
  if(!client||!session||!storeId)throw Error('Login Cloud sebagai Owner diperlukan.');
