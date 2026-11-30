@@ -12,6 +12,56 @@ export async function cloudSignIn(email,password,storeName='MAMBO KASIR'){await 
 export async function cloudRegisterOwnerWithConfig(url,key,email,password,storeName){await configureCloud(url,key,'');if(!client)throw Error('Konfigurasi Supabase belum diisi.');const {data,error}=await client.auth.signUp({email,password});if(error)throw error;session=data.session||null;if(!session){localStorage.setItem('mambo_cloud_config',JSON.stringify({url:url.trim(),key:key.trim(),storeId:''}));return {needsConfirmation:true};}const boot=await client.rpc('mambo_owner_bootstrap',{p_store_name:storeName});if(boot.error)throw boot.error;storeId=boot.data?.store_id||null;if(!storeId)throw Error('Supabase tidak mengembalikan Store ID.');const cfg=getCloudConfig();cfg.storeId=storeId;localStorage.setItem('mambo_cloud_config',JSON.stringify(cfg));await syncNow();return {needsConfirmation:false,storeId};}
 // Login Owner lintas-browser: hanya menerima akun yang SUDAH terdaftar sebagai Owner toko.
 // Pull-only pada login pertama; tidak pernah mengirim antrean lokal dari browser baru.
+
+/*
+ * Arsipkan hanya antrean Shift demo lokal yang identitasnya telah diverifikasi.
+ * Backup ditulis ke localStorage sebelum penghapusan atomik IndexedDB.
+ * Tidak pernah mengirim record ini ke Cloud.
+ */
+async function archiveVerifiedLocalDemoShift(queueItem){
+ const dbName='mambo_kasir_db';
+ const db=await new Promise((resolve,reject)=>{
+  const req=indexedDB.open(dbName);
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ });
+ try{
+  const read=await new Promise((resolve,reject)=>{
+   const tx=db.transaction(['syncQueue','shifts'],'readonly');
+   const q=tx.objectStore('syncQueue').getAll();
+   const sh=tx.objectStore('shifts').get(String(queueItem.recordId));
+   tx.oncomplete=()=>resolve({queue:q.result||[],shift:sh.result||null});
+   tx.onerror=()=>reject(tx.error);
+  });
+  const q=read.queue, p=queueItem.payload, local=read.shift;
+  const fields=['id','userId','userName','deviceId','deviceLabel','openingCash','cashSales','sales','cashIn','cashOut','refund','status','openedAt'];
+  const exact=(a,b)=>!!a&&!!b&&fields.every(k=>a[k]===b[k]);
+  const isDemo=x=>x&&String(x.userId)==='test-owner-local'&&x.userName==='Pemilik Toko'&&x.deviceId===null&&x.deviceLabel==='Perangkat Owner'&&Number(x.openingCash)===100000&&Number(x.cashSales)===0&&Number(x.sales)===0&&Number(x.cashIn)===0&&Number(x.cashOut)===0&&Number(x.refund)===0&&x.status==='open';
+  if(q.length!==1||q[0].id!==queueItem.id||q[0].entity!=='shifts'||q[0].operation!=='upsert'||String(q[0].recordId)!==String(queueItem.recordId)||!isDemo(p)||!isDemo(local)||!exact(p,local)||String(p.id)!==String(queueItem.recordId)){
+   throw Error('Antrean Shift tidak memenuhi seluruh kriteria demo yang aman. Tidak ada data yang diubah.');
+  }
+  const backupKey='mambo_verified_demo_shift_backup_'+String(queueItem.id);
+  const backup={archivedAt:new Date().toISOString(),reason:'Verified test-owner-local shift; excluded from production cloud sync',queueItem:q[0],localShift:local};
+  if(localStorage.getItem(backupKey))throw Error('Backup antrean demo sudah ada. Tidak ada data yang diubah.');
+  localStorage.setItem(backupKey,JSON.stringify(backup));
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction(['syncQueue','shifts'],'readwrite');
+   const qs=tx.objectStore('syncQueue'),ss=tx.objectStore('shifts');
+   const qr=qs.getAll(),sr=ss.get(String(queueItem.recordId));
+   let valid=false;
+   qr.onsuccess=()=>{const rows=qr.result||[];if(rows.length===1&&rows[0].id===queueItem.id&&rows[0].entity==='shifts'&&rows[0].operation==='upsert')valid=true;else tx.abort();};
+   sr.onsuccess=()=>{if(!isDemo(sr.result)||!exact(p,sr.result))tx.abort();};
+   tx.oncomplete=()=>resolve();
+   tx.onerror=()=>reject(tx.error||new Error('Arsip Shift demo gagal.'));
+   tx.onabort=()=>reject(tx.error||new Error('Data berubah saat pemeriksaan. Tidak ada antrean yang dihapus.'));
+   tx.addEventListener('complete',()=>{});
+   tx.objectStore('syncQueue').delete(queueItem.id);
+   tx.objectStore('shifts').delete(String(queueItem.recordId));
+  });
+  return {archived:true,backupKey};
+ }finally{db.close();}
+}
+
 export async function cloudSignInOwner(email,password){
  const cfg=getCloudConfig();
  const url=cfg.url||'https://wtsheaowviaedwhyiwkk.supabase.co';
@@ -19,7 +69,12 @@ export async function cloudSignInOwner(email,password){
  await configureCloud(url,key,'');
  if(!client)throw Error('Koneksi aplikasi belum siap.');
  const pending=await all('syncQueue');
- if(pending.length)throw Error('Ada perubahan lokal yang belum tersinkron. Login dihentikan agar data tidak tertimpa.');
+ if(pending.length){
+  if(pending.length!==1||pending[0].entity!=='shifts')throw Error('Masih ada perubahan lokal yang belum tersinkron. Login dihentikan agar data tidak tertimpa.');
+  await archiveVerifiedLocalDemoShift(pending[0]);
+  const remaining=await all('syncQueue');
+  if(remaining.length)throw Error('Masih ada antrean lokal setelah arsip demo. Login dihentikan demi keamanan.');
+ }
  suppressAuthSync=true;
  const {data,error}=await client.auth.signInWithPassword({email,password});
  if(error){suppressAuthSync=false;throw error;}
