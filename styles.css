@@ -199,3 +199,31 @@
     min-width:0!important;
   }
 }
+
+
+/* Final POS image framing: use a square frame and never crop product artwork */
+.pos-product-media{
+  width:100%!important;
+  height:auto!important;
+  min-height:0!important;
+  aspect-ratio:1 / 1!important;
+  overflow:hidden!important;
+  display:grid!important;
+  place-items:center!important;
+}
+.pos-product-media .pos-product-photo{
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  max-width:100%!important;
+  max-height:100%!important;
+  object-fit:contain!important;
+  object-position:center center!important;
+}
+.pos-product-media .pos-product-photo-placeholder{
+  width:100%!important;
+  height:100%!important;
+  min-height:0!important;
+  display:grid!important;
+  place-items:center!important;
+}
