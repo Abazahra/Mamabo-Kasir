@@ -206,6 +206,16 @@ export async function supervisorExpenseCategoryAccess(){
  if(error)throw error;return !!data;
 }
 
+export async function sharedDrawerHistory(){
+ await ensureClient();
+ const saved=JSON.parse(localStorage.getItem(KEY)||'null');
+ const session=JSON.parse(localStorage.getItem(STAFF_SESSION_KEY)||'null');
+ if(!saved?.token||!session?.token)throw Error('Sesi kasir perangkat belum aktif.');
+ const {data,error}=await client.rpc('mambo_shared_drawer_history',{
+  p_store_id:saved.storeId,p_device_token:saved.token,p_staff_session_token:session.token
+ });
+ if(error)throw error;return Array.isArray(data?.sessions)?data.sessions:[];
+}
 export async function sharedDrawerSnapshot(){
  await ensureClient();
  const saved=JSON.parse(localStorage.getItem(KEY)||'null');
