@@ -2,7 +2,7 @@ import {all,put,remove,bulkPut,clearAndSeed,uid,discardVerifiedDemoRecords,clean
 import {createUser,login,can,roleName} from './auth.js?v=operational-normalization-2';
 import {mountPOS,mountShift,mountTransactionHistory} from './pos.js?v=owner-drawer-detection-1';
 import {mountPurchasing} from './purchasing.js?v=operational-normalization-2';
-import {mountDashboard,mountReports,mountAudit,mountSettings,audit} from './stage4.js?v=catalog-checkbox-state-2';
+import {mountDashboard,mountReports,mountAudit,mountSettings,audit} from './stage4.js?v=store-qris-upload-1';
 import {startCloudSync,cloudStatus,syncNow,cloudSignInOwner,cloudRegisterOwner,cloudUpdateOwnerProfile} from './cloud-sync.js?v=drawer-history-1';
 import {devicePaired,syncDeviceCatalog,loginDeviceStaffAuto,restoreDeviceStaffSession,logoutDeviceStaff,startDeviceDataSync,reconcileDeviceCatalogQueue,updateDeviceStaffProfile} from './device-pairing.js?v=pos-visibility-sync-1';
 import {mountStaffAccounts} from './staff-accounts.js?v=owner-job-invites-1';
