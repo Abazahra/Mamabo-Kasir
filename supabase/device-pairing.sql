@@ -119,6 +119,7 @@ begin
     'stock', coalesce(nullif(payload->>'stock','')::numeric,0),
     'price', coalesce(nullif(payload->>'price','')::numeric,0),
     'minStock', coalesce(nullif(payload->>'minStock','')::numeric,0),
+    'hiddenFromPOS', coalesce(nullif(payload->>'hiddenFromPOS','')::boolean,false),
     'bundle', coalesce(payload->'bundle','[]'::jsonb),
     'photoUrl', coalesce(payload->>'photoUrl',''),
     'updatedAt', coalesce(payload->>'updatedAt', updated_at::text)
