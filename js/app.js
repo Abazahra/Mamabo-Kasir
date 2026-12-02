@@ -1,6 +1,6 @@
 import {all,put,remove,bulkPut,clearAndSeed,uid,discardVerifiedDemoRecords,cleanupDemoCatalog} from './db.js?v=photo-refresh-2';
 import {createUser,login,can,roleName} from './auth.js?v=operational-normalization-2';
-import {mountPOS,mountShift,mountTransactionHistory} from './pos.js?v=qris-persistence-2';
+import {mountPOS,mountShift,mountTransactionHistory} from './pos.js?v=drawer-noncash-1';
 import {mountPurchasing} from './purchasing.js?v=operational-normalization-2';
 import {mountDashboard,mountReports,mountAudit,mountSettings,audit} from './stage4.js?v=qris-persistence-2';
 import {startCloudSync,cloudStatus,syncNow,cloudSignInOwner,cloudRegisterOwner,cloudUpdateOwnerProfile} from './cloud-sync.js?v=drawer-history-1';
