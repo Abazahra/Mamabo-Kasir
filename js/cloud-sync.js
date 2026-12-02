@@ -300,6 +300,29 @@ export async function sharedDrawerHistory(){
  const {data,error}=await client.rpc('mambo_shared_drawer_history',{p_store_id:storeId});
  if(error)throw error;return Array.isArray(data?.sessions)?data.sessions:[];
 }
+export async function sharedDrawerPaymentSummary(drawerId){
+ await ensureClient();
+ if(!client||!session||!storeId)throw Error('Login Cloud sebagai Owner diperlukan untuk membaca ringkasan pembayaran.');
+ if(!drawerId)throw Error('ID laci kas tidak tersedia.');
+ const {data,error}=await client.from('mambo_sync_records').select('payload').eq('store_id',storeId).eq('entity','transactions').eq('deleted',false).limit(1000);
+ if(error)throw error;
+ const totals={qris:0,transfer:0,card:0,otherNonCash:0,transactions:0};
+ for(const row of data||[]){
+  const tx=row.payload||{};
+  if(String(tx.shiftId||'')!==String(drawerId)||tx.status!=='paid')continue;
+  for(const payment of Array.isArray(tx.payments)?tx.payments:[]){
+   const method=String(payment.method||'').trim().toLowerCase(),amount=Number(payment.amount||0);
+   if(!Number.isFinite(amount)||amount<=0)continue;
+   if(method==='qris')totals.qris+=amount;
+   else if(method.includes('transfer'))totals.transfer+=amount;
+   else if(method.includes('debit')||method.includes('kredit')||method.includes('kartu'))totals.card+=amount;
+   else if(method!=='tunai'&&method!=='kasbon')totals.otherNonCash+=amount;
+   if(method!=='tunai'&&method!=='kasbon')totals.transactions++;
+  }
+ }
+ totals.totalNonCash=totals.qris+totals.transfer+totals.card+totals.otherNonCash;
+ return totals;
+}
 export async function sharedDrawerSnapshot(){
  await ensureClient();
  if(!client||!session||!storeId)throw Error('Login Cloud sebagai Owner diperlukan.');
