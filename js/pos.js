@@ -1,5 +1,5 @@
 import {all,put,atomic,uid} from './db.js?v=photo-refresh-2';
-import {sharedDrawerSnapshot as deviceDrawerSnapshot,sharedDrawerHistory as deviceDrawerHistory,appendSharedDrawerEvent,resolveSharedDrawerEvent,flushPendingSharedDrawerEvents,supervisorSharedDrawerControl,syncSharedDrawerSourceRecord} from './device-pairing.js?v=drawer-history-1';
+import {sharedDrawerSnapshot as deviceDrawerSnapshot,sharedDrawerHistory as deviceDrawerHistory,appendSharedDrawerEvent,resolveSharedDrawerEvent,flushPendingSharedDrawerEvents,supervisorSharedDrawerControl,syncSharedDrawerSourceRecord} from './device-pairing.js?v=pos-visibility-sync-1';
 import {cloudStatus,sharedDrawerSnapshot as ownerDrawerSnapshot,sharedDrawerHistory as ownerDrawerHistory,openSharedDrawer,closeSharedDrawer,appendOwnerDrawerEvent,resolveOwnerDrawerEvent,flushPendingOwnerDrawerEvents,reviewSharedDrawerPendingEvents,syncOwnerSharedDrawerSourceRecord} from './cloud-sync.js?v=drawer-history-1';
 const $=s=>document.querySelector(s), rp=n=>'Rp '+Math.round(n||0).toLocaleString('id-ID'), now=()=>new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'});
 let cart=[],disc=0,discType='rp',tax=false,round=0,customerId='';

@@ -1,4 +1,4 @@
-import {replaceDeviceCatalog,all,put,remove,applyCloudRows,updateProductPhotoUrls} from './db.js?v=photo-refresh-2';
+import {replaceDeviceCatalog,all,put,remove,applyCloudRows,updateProductPhotoUrls,updateProductPOSVisibility} from './db.js?v=pos-visibility-sync-1';
 const SUPABASE_URL='https://wtsheaowviaedwhyiwkk.supabase.co';
 const SUPABASE_KEY='sb_publishable_P6RPUvaz7-ivBQWiU925zQ_M2ZkDaz0';
 const KEY='mambo_paired_device';
@@ -357,7 +357,8 @@ export async function syncDeviceData(){
   const result=await applyCloudRows(Array.isArray(rows)?rows:[]);
   const catalog=await deviceRpc('mambo_device_catalog_snapshot',{p_device_token:saved.token});
   const photoResult=await updateProductPhotoUrls(catalog?.products||[]);
-  window.dispatchEvent(new CustomEvent('mambo-cloud-pulled',{detail:{...result,photoUrlsUpdated:photoResult.updated}}));
+  const visibilityResult=await updateProductPOSVisibility(catalog?.products||[]);
+  window.dispatchEvent(new CustomEvent('mambo-cloud-pulled',{detail:{...result,photoUrlsUpdated:photoResult.updated,posVisibilityUpdated:visibilityResult.updated}}));
   window.dispatchEvent(new CustomEvent('mambo-device-sync',{detail:{ok:true,applied:result.applied}}));
   return result;
  }catch(e){
