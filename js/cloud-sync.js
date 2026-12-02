@@ -235,6 +235,21 @@ export async function startCloudSync(){
  tick();
  setInterval(tick,20000);
 }
+export async function uploadStoreAsset(file,kind='qris'){
+ await ensureClient();
+ if(!client||!session||!storeId)throw Error('Login Cloud Owner diperlukan sebelum menyimpan gambar QRIS/logo.');
+ if(!file)throw Error('Pilih file gambar terlebih dahulu.');
+ if(file.size>1024*1024)throw Error('Ukuran gambar maksimal 1 MB.');
+ const mime=String(file.type||'').toLowerCase();
+ const allowed=new Set(['image/jpeg','image/png','image/webp']);
+ if(!allowed.has(mime))throw Error('Format gambar harus JPG, PNG, atau WEBP.');
+ const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[mime];
+ const safeKind=kind==='logo'?'logo':'qris';
+ const path=storeId+'/store-assets/'+safeKind+'_'+Date.now()+'_'+crypto.randomUUID()+'.'+ext;
+ const {error}=await client.storage.from('mambo-product-images').upload(path,file,{upsert:false,contentType:mime,cacheControl:'3600'});
+ if(error)throw new Error('Unggah gambar '+safeKind.toUpperCase()+' gagal: '+error.message);
+ return client.storage.from('mambo-product-images').getPublicUrl(path).data.publicUrl;
+}
 export async function cloudStatus(){await ensureClient();return {configured:!!client,authenticated:!!session,storeId};}
 export async function pendingSyncCount(){return (await all('syncQueue')).length;}
 export async function cloudPull(){await ensureClient();if(!client||!session)throw Error('Login cloud diperlukan.');const {data,error}=await client.from('mambo_sync_records').select('entity,record_id,payload,deleted').eq('store_id',storeId);if(error)throw error;return data||[];}
