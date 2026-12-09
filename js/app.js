@@ -6,7 +6,7 @@ import {mountDashboard,mountReports,mountAudit,mountSettings,audit} from './stag
 import {startCloudSync,cloudStatus,syncNow,cloudSignInOwner,cloudRegisterOwner,cloudUpdateOwnerProfile} from './cloud-sync.js?v=drawer-history-1';
 import {devicePaired,syncDeviceCatalog,loginDeviceStaffAuto,restoreDeviceStaffSession,logoutDeviceStaff,startDeviceDataSync,reconcileDeviceCatalogQueue,updateDeviceStaffProfile} from './device-pairing.js?v=pos-visibility-sync-1';
 import {mountStaffAccounts} from './staff-accounts.js?v=owner-job-invites-1';
-import {mountExpenses} from './expenses.js?v=shared-drawer-6';
+import {mountExpenses} from './expenses.js?v=expense-photo-1';
 const $=s=>document.querySelector(s), htmlSafe=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c])), money=n=>'Rp '+Number(n||0).toLocaleString('id-ID'), date=()=>new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}), fmt=n=>Number(n||0).toLocaleString('id-ID');
 let user=null,page='dashboard',products=[],categories=[],customers=[],suppliers=[],movements=[];
 const LOCAL_SESSION_KEY='mambo_local_session_user';
