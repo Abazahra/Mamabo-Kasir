@@ -37,9 +37,9 @@ export async function mountPurchasing(root,user){
  if(ptype==='Tempo'&&(!dueDate||dueDate<date))throw Error('Tanggal jatuh tempo wajib diisi dan tidak boleh sebelum tanggal faktur.');
  const total=lines.reduce((a,x)=>a+x.qty*x.unitPrice,0),id=uid(),items=lines.map(x=>({...x}));
  await atomic(['products','movements','purchases','payables'],st=>{
-   items.forEach(line=>{const req=st.products.get(line.productId);req.onsuccess=()=>{const p=req.result;if(!p)throw new Error('Produk tidak ditemukan.');const oldQty=Number(p.stock||0),oldCost=Number(p.cost||0),newQty=oldQty+line.baseQty;p.stock=newQty;p.cost=mode==='last'?line.baseCost:((oldQty*oldCost)+(line.baseQty*line.baseCost))/Math.max(1,newQty);p.lastPurchaseCost=line.baseCost;p.updatedAt=stamp();st.products.put(p);st.movements.put({id:uid(),productId:p.id,productName:p.name,type:'pembelian',delta:line.baseQty,note:'Faktur '+invoiceNo+' · '+supplier.name,time:stamp(),referenceId:id});};});
-   st.purchases.put({id,supplierId:supplier.id,supplierName:supplier.name,invoiceNo,date,paymentType:ptype,dueDate:ptype==='Tempo'?dueDate:null,costMode,total,items,userId:user.id,userName:user.name,createdAt:stamp()});
-   if(ptype==='Tempo')st.payables.put({id:uid(),purchaseId:id,supplierId:supplier.id,supplierName:supplier.name,invoiceNo,invoiceDate:date,dueDate,amount:total,balance:total,status:'open',createdAt:stamp()});
+   items.forEach(line=>{const req=st.products.get(line.productId);req.onsuccess=()=>{const p=req.result;if(!p)throw new Error('Produk tidak ditemukan.');const oldQty=Number(p.stock||0),oldCost=Number(p.cost||0),newQty=oldQty+line.baseQty;p.stock=newQty;p.cost=mode==='last'?line.baseCost:((oldQty*oldCost)+(line.baseQty*line.baseCost))/Math.max(1,newQty);p.lastPurchaseCost=line.baseCost;p.updatedAt=stamp();st.products.put(dbSafe(p));st.movements.put(dbSafe({id:uid(),productId:p.id,productName:p.name,type:'pembelian',delta:line.baseQty,note:'Faktur '+invoiceNo+' · '+supplier.name,time:stamp(),referenceId:id}));};});
+   st.purchases.put(dbSafe({id,supplierId:String(supplier.id),supplierName:String(supplier.name),invoiceNo,date,paymentType:ptype,dueDate:ptype==='Tempo'?dueDate:null,costMode,total,items,userId:String(user.id??''),userName:String(user.name??''),createdAt:stamp()}));
+   if(ptype==='Tempo')st.payables.put(dbSafe({id:uid(),purchaseId:id,supplierId:String(supplier.id),supplierName:String(supplier.name),invoiceNo,invoiceDate:date,dueDate,amount:total,balance:total,status:'open',createdAt:stamp()}));
  });
  mountPurchasing(root,user);
  });
