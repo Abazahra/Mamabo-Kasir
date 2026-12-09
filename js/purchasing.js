@@ -1,6 +1,19 @@
 import {all,put,remove,atomic,uid} from './db.js?v=operational-normalization-2';
 const $=s=>document.querySelector(s), rp=n=>'Rp '+Number(n||0).toLocaleString('id-ID'), stamp=()=>new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}), today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function dbSafe(value){
+ if(typeof Node!=='undefined'&&value instanceof Node){
+  if(value instanceof HTMLSelectElement||value instanceof HTMLInputElement||value instanceof HTMLTextAreaElement)return value.value;
+  return null;
+ }
+ if(Array.isArray(value))return value.map(dbSafe);
+ if(value&&typeof value==='object'){
+  const out={};
+  for(const [key,item] of Object.entries(value))out[key]=dbSafe(item);
+  return out;
+ }
+ return value;
+}
 function modal(title,body,save){const w=document.createElement('div');w.className='modal-backdrop';w.innerHTML='<section class="modal"><h2>'+title+'</h2>'+body+'<div class="modal-actions"><button class="secondary" id="cancel">Batal</button><button class="primary" id="save">Simpan</button></div><p class="error" id="err"></p></section>';document.body.append(w);w.querySelector('#cancel').onclick=()=>w.remove();w.querySelector('#save').onclick=async()=>{try{await save();w.remove();}catch(e){w.querySelector('#err').textContent=e.message||'Gagal menyimpan';}};}
 const field=(id,label,value='',type='text')=>'<div class="field"><label>'+label+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'"></div>';
 export async function mountPurchasing(root,user){
