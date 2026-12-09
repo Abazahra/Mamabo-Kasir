@@ -1,5 +1,5 @@
 import {all,put,remove,atomic,uid} from './db.js?v=operational-normalization-2';
-import {devicePurchaseAccess} from './device-pairing.js?v=pos-visibility-sync-1';
+import {devicePurchaseAccess} from './device-pairing.js?v=purchase-access-1';
 const $=s=>document.querySelector(s), rp=n=>'Rp '+Number(n||0).toLocaleString('id-ID'), stamp=()=>new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}), today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function dbSafe(value){
