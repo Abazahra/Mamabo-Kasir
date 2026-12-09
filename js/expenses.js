@@ -1,11 +1,22 @@
 import {all,put,atomic,uid} from './db.js?v=operational-normalization-2';
 import {sharedDrawerSnapshot,appendSharedDrawerEvent,resolveSharedDrawerEvent,flushPendingSharedDrawerEvents,supervisorExpenseCategoryAccess,syncSharedDrawerSourceRecord} from './device-pairing.js?v=shared-drawer-9';
 import {cloudStatus,sharedDrawerSnapshot as ownerDrawerSnapshot,appendOwnerDrawerEvent,resolveOwnerDrawerEvent,flushPendingOwnerDrawerEvents,supervisorExpenseCategoryStatus,syncOwnerSharedDrawerSourceRecord} from './cloud-sync.js?v=owner-login-fix-2';
+import {syncNow} from './cloud-sync.js?v=owner-login-fix-2';
+import {syncDeviceData} from './device-pairing.js?v=shared-drawer-9';
 const $=s=>document.querySelector(s),rp=n=>'Rp '+Math.round(Number(n)||0).toLocaleString('id-ID');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const date=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
 function device(){try{return JSON.parse(localStorage.getItem('mambo_paired_device')||'null');}catch{return null;}}
 const toast=s=>{const t=$('#toast');if(t){t.textContent=s;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}};
+async function syncExpenseRecordNow(paired){
+ if(!navigator.onLine)return {ok:false,error:'Foto dan pengeluaran tersimpan di perangkat. Menunggu koneksi internet untuk sinkronisasi.'};
+ if(paired){await syncDeviceData();return {ok:true};}
+ const cloud=await cloudStatus();
+ if(!cloud.authenticated||!cloud.storeId)return {ok:false,error:'Pengeluaran tersimpan di perangkat ini. Login Cloud Owner diperlukan agar foto terlihat di perangkat lain.'};
+ const result=await syncNow();
+ if(!result?.ok)throw Error(result?.error||'Sinkronisasi Cloud belum berhasil.');
+ return {ok:true};
+}
 async function compressExpensePhoto(file){
  if(!file)return '';
  if(!String(file.type||'').startsWith('image/'))throw Error('File bukti harus berupa gambar.');
@@ -35,6 +46,6 @@ export async function mountExpenses(root,user){
   else await syncSharedDrawerSourceRecord('operationalExpenses',record);
   if(ownShift.ownerShared)await resolveOwnerDrawerEvent(id,'confirmed');else await resolveSharedDrawerEvent(id,'confirmed');
   resolutionSaved=true;
- }catch(resolveError){/* Keep local queue and pending ledger event; reconciliation retries. */}if(resolutionSaved)localStorage.setItem(key,JSON.stringify(JSON.parse(localStorage.getItem(key)||'[]').filter(x=>x.eventId!==id)));}else if(source==='cash'){await atomic(['operationalExpenses','shifts'],stores=>{stores.operationalExpenses.put(record);const req=stores.shifts.get(ownShift.id);req.onsuccess=()=>{const s=req.result;if(!s||s.status!=='open'){try{stores.shifts.transaction.abort();}catch{}return;}s.cashOut=(Number(s.cashOut)||0)+amount;s.entries=[...(s.entries||[]),{type:'cashOut',amount,note,expenseId:id,time:new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})}];stores.shifts.put(s);};});}else await put('operationalExpenses',record);rows.unshift(record);$('#expenseAmount').value='';$('#expenseNote').value='';photoInput.value='';selectedExpensePhoto='';root.querySelector('#expensePhotoPreview').textContent='';toast('Biaya operasional tersimpan.');draw();}catch(e){err(e.message||'Gagal menyimpan pengeluaran.');}};
+ }catch(resolveError){/* Keep local queue and pending ledger event; reconciliation retries. */}if(resolutionSaved)localStorage.setItem(key,JSON.stringify(JSON.parse(localStorage.getItem(key)||'[]').filter(x=>x.eventId!==id)));}else if(source==='cash'){await atomic(['operationalExpenses','shifts'],stores=>{stores.operationalExpenses.put(record);const req=stores.shifts.get(ownShift.id);req.onsuccess=()=>{const s=req.result;if(!s||s.status!=='open'){try{stores.shifts.transaction.abort();}catch{}return;}s.cashOut=(Number(s.cashOut)||0)+amount;s.entries=[...(s.entries||[]),{type:'cashOut',amount,note,expenseId:id,time:new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})}];stores.shifts.put(s);};});const sync=await syncExpenseRecordNow(paired);if(!sync.ok)toast(sync.error);}else{await put('operationalExpenses',record);const sync=await syncExpenseRecordNow(paired);if(!sync.ok)toast(sync.error);}rows.unshift(record);$('#expenseAmount').value='';$('#expenseNote').value='';photoInput.value='';selectedExpensePhoto='';root.querySelector('#expensePhotoPreview').textContent='';toast('Biaya operasional tersimpan.');draw();}catch(e){err(e.message||'Gagal menyimpan pengeluaran.');}};
  $('#expenseFrom').onchange=draw;$('#expenseTo').onchange=draw;draw();
 }
