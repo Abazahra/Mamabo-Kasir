@@ -168,7 +168,8 @@ export async function loginDeviceStaffAuto(username,password){
   storeId:data.store_id
  }));
  await syncDeviceCatalog();
- return {id:data.id,name:data.name,role:data.role,jobTitle:data.job_title,username:data.username,active:true,sharedDrawerSession:true};
+ const canPurchase=await devicePurchaseAccess();
+ return {id:data.id,name:data.name,role:data.role,jobTitle:data.job_title,username:data.username,active:true,sharedDrawerSession:true,canPurchase};
 }
 export async function loginDeviceStaff(username,pin,roleId){
  await ensureClient();
@@ -179,7 +180,8 @@ export async function loginDeviceStaff(username,pin,roleId){
  if(!data?.id||!data?.role||!data?.staff_session_token)throw Error('Server belum mengaktifkan sesi kasir bersama. Jalankan migrasi shared-cash-drawer.sql terlebih dahulu.');
  const session={token:data.staff_session_token,expiresAt:data.staff_session_expires_at,staffId:data.id,username:data.username,deviceId:data.device_id,storeId:data.store_id};
  localStorage.setItem(STAFF_SESSION_KEY,JSON.stringify(session));
- return {id:data.id,name:data.name,role:data.role,jobTitle:data.job_title,username:data.username,active:true,sharedDrawerSession:true};
+ const canPurchase=await devicePurchaseAccess();
+ return {id:data.id,name:data.name,role:data.role,jobTitle:data.job_title,username:data.username,active:true,sharedDrawerSession:true,canPurchase};
 }
 export async function restoreDeviceStaffSession(){
  const saved=JSON.parse(localStorage.getItem(KEY)||'null');
@@ -189,7 +191,8 @@ export async function restoreDeviceStaffSession(){
  const {data,error}=await client.rpc('mambo_device_staff_session_check',{p_device_token:saved.token,p_staff_session_token:session.token});
  if(error){localStorage.removeItem(STAFF_SESSION_KEY);return null;}
  if(!data?.active||String(data.id)!==String(session.staffId)){localStorage.removeItem(STAFF_SESSION_KEY);return null;}
- return {id:data.id,name:data.name,role:data.role,jobTitle:data.job_title,username:data.username,active:true,sharedDrawerSession:true};
+ const canPurchase=await devicePurchaseAccess();
+ return {id:data.id,name:data.name,role:data.role,jobTitle:data.job_title,username:data.username,active:true,sharedDrawerSession:true,canPurchase};
 }
 export async function logoutDeviceStaff(){
  const saved=JSON.parse(localStorage.getItem(KEY)||'null');
