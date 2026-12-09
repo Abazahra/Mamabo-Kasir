@@ -1,4 +1,5 @@
 import {all,put,remove,atomic,uid} from './db.js?v=operational-normalization-2';
+import {devicePurchaseAccess} from './device-pairing.js?v=pos-visibility-sync-1';
 const $=s=>document.querySelector(s), rp=n=>'Rp '+Number(n||0).toLocaleString('id-ID'), stamp=()=>new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}), today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function dbSafe(value){
@@ -17,6 +18,11 @@ function dbSafe(value){
 function modal(title,body,save){const w=document.createElement('div');w.className='modal-backdrop';w.innerHTML='<section class="modal"><h2>'+title+'</h2>'+body+'<div class="modal-actions"><button class="secondary" id="cancel">Batal</button><button class="primary" id="save">Simpan</button></div><p class="error" id="err"></p></section>';document.body.append(w);w.querySelector('#cancel').onclick=()=>w.remove();w.querySelector('#save').onclick=async()=>{try{await save();w.remove();}catch(e){w.querySelector('#err').textContent=e.message||'Gagal menyimpan';}};}
 const field=(id,label,value='',type='text')=>'<div class="field"><label>'+label+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'"></div>';
 export async function mountPurchasing(root,user){
+ if(user?.role==='cashier'){
+  let allowed=false;
+  try{allowed=await devicePurchaseAccess();}catch(error){root.innerHTML='<section class="panel">Tidak dapat memverifikasi izin Pembelian & Utang. Periksa koneksi lalu muat ulang. '+esc(error.message)+'</section>';return;}
+  if(!allowed){root.innerHTML='<section class="panel">Akses menu Pembelian & Utang belum diberikan oleh Owner.</section>';return;}
+ }
  let suppliers=await all('suppliers'),products=await all('products'),purchases=await all('purchases'),payables=await all('payables'),payments=await all('supplierPayments'),movements=await all('movements'),transactions=await all('transactions');
  const overdue=payables.filter(x=>x.status!=='paid'&&x.dueDate&&x.dueDate<=new Date(Date.now()+3*86400000).toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'}));
  const sales=transactions.filter(x=>x.status==='paid'),salesTotal=sales.reduce((a,x)=>a+Number(x.total||0),0),cogs=sales.reduce((a,x)=>a+(x.items||[]).reduce((b,i)=>b+Number(i.cost||0)*Number(i.qty||0),0),0),gross=salesTotal-cogs;
@@ -49,6 +55,7 @@ export async function mountPurchasing(root,user){
  if(purchases.some(x=>x.supplierId===supplier.id&&x.invoiceNo.toLowerCase()===invoiceNo.toLowerCase()))throw Error('Nomor faktur ini sudah pernah dicatat untuk supplier tersebut.');
  if(ptype==='Tempo'&&(!dueDate||dueDate<date))throw Error('Tanggal jatuh tempo wajib diisi dan tidak boleh sebelum tanggal faktur.');
  const total=lines.reduce((a,x)=>a+x.qty*x.unitPrice,0),id=uid(),items=lines.map(x=>({...x}));
+ if(user?.role==='cashier'&&!await devicePurchaseAccess())throw Error('Izin Pembelian & Utang sudah dicabut oleh Owner. Faktur tidak disimpan.');
  await atomic(['products','movements','purchases','payables'],st=>{
    items.forEach(line=>{const req=st.products.get(line.productId);req.onsuccess=()=>{const p=req.result;if(!p)throw new Error('Produk tidak ditemukan.');const oldQty=Number(p.stock||0),oldCost=Number(p.cost||0),newQty=oldQty+line.baseQty;p.stock=newQty;p.cost=mode==='last'?line.baseCost:((oldQty*oldCost)+(line.baseQty*line.baseCost))/Math.max(1,newQty);p.lastPurchaseCost=line.baseCost;p.updatedAt=stamp();st.products.put(dbSafe(p));st.movements.put(dbSafe({id:uid(),productId:p.id,productName:p.name,type:'pembelian',delta:line.baseQty,note:'Faktur '+invoiceNo+' · '+supplier.name,time:stamp(),referenceId:id}));};});
    st.purchases.put(dbSafe({id,supplierId:String(supplier.id),supplierName:String(supplier.name),invoiceNo,date,paymentType:ptype,dueDate:ptype==='Tempo'?dueDate:null,costMode,total,items,userId:String(user.id??''),userName:String(user.name??''),createdAt:stamp()}));
