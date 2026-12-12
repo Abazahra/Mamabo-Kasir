@@ -31,11 +31,56 @@ export async function mountPurchasing(root,user){
  const dueRows=overdue.map(x=>'<tr><td>'+esc(x.supplierName)+'</td><td>'+esc(x.invoiceNo)+'</td><td>'+esc(x.dueDate)+'</td><td style="color:var(--bad);font-weight:700">'+rp(x.balance)+'</td><td><button class="secondary" data-pay="'+x.id+'">Bayar</button></td></tr>').join('');
  $('#dueList').innerHTML=table(overdue,['Supplier','Faktur','Jatuh Tempo','Sisa Utang','Aksi'],x=>'<tr><td>'+esc(x.supplierName)+'</td><td>'+esc(x.invoiceNo)+'</td><td>'+esc(x.dueDate)+'</td><td style="color:var(--bad);font-weight:700">'+rp(x.balance)+'</td><td><button class="secondary" data-pay="'+x.id+'">Bayar</button></td></tr>');
  $('#apList').innerHTML=table(payables.filter(x=>x.status!=='paid'),['Supplier','Faktur','Tanggal','Jatuh Tempo','Nilai Awal','Sisa','Status','Aksi'],x=>'<tr><td>'+esc(x.supplierName)+'</td><td>'+esc(x.invoiceNo)+'</td><td>'+esc(x.invoiceDate)+'</td><td>'+esc(x.dueDate||'-')+'</td><td>'+rp(x.amount)+'</td><td>'+rp(x.balance)+'</td><td><span class="pill">'+(x.dueDate<today()?'Terlambat':'Belum Lunas')+'</span></td><td><button class="secondary" data-pay="'+x.id+'">Catat Bayar</button></td></tr>');
- $('#purchaseList').innerHTML=table(purchases.slice().reverse(),['Tanggal','No. Faktur','Supplier','Item','Total','Pembayaran','Cetak'],x=>'<tr><td>'+esc(x.date)+'</td><td>'+esc(x.invoiceNo)+'</td><td>'+esc(x.supplierName)+'</td><td>'+x.items.length+'</td><td>'+rp(x.total)+'</td><td>'+esc(x.paymentType)+'</td><td><button class="secondary" data-print-purchase="'+esc(x.id)+'">Cetak Struk</button></td></tr>');
+ $('#purchaseList').innerHTML=table(purchases.slice().reverse(),['Tanggal','No. Faktur','Supplier','Item','Total','Pembayaran','Status','Aksi'],x=>'<tr><td>'+esc(x.date)+'</td><td>'+esc(x.invoiceNo)+'</td><td>'+esc(x.supplierName)+'</td><td>'+x.items.length+'</td><td>'+rp(x.total)+'</td><td>'+esc(x.paymentType)+'</td><td><span class="pill">'+(x.status==='cancelled'?'Dibatalkan':'Aktif')+'</span></td><td><button class="secondary" data-print-purchase="'+esc(x.id)+'">Cetak Struk</button> '+(x.status==='cancelled'?'':'<button class="danger" data-cancel-purchase="'+esc(x.id)+'">Batalkan</button>')+'</td></tr>');
  $('#supplierList').innerHTML=table(suppliers,['Supplier','Sales','WhatsApp','Alamat','Termin','Aksi'],x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.salesName||'-')+'</td><td>'+esc(x.phone||'-')+'</td><td>'+esc(x.address||'-')+'</td><td>'+esc(x.defaultTerm||'Tunai')+'</td><td><button class="secondary" data-edit-supplier="'+x.id+'">Edit</button> <button class="danger" data-del-supplier="'+x.id+'">Hapus</button></td></tr>');
  $('#newSupplier').onclick=()=>supplierForm();
  $('#newPurchase').onclick=()=>purchaseForm();
- root.onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.printPurchase){printPurchaseReceipt(b.dataset.printPurchase);return;}if(b.dataset.editSupplier)supplierForm(suppliers.find(x=>x.id===b.dataset.editSupplier));if(b.dataset.delSupplier){const id=b.dataset.delSupplier;if(purchases.some(x=>x.supplierId===id))return alert('Supplier sudah memiliki riwayat pembelian dan tidak dapat dihapus.');if(confirm('Hapus supplier ini?')){await remove('suppliers',id);mountPurchasing(root,user);}}if(b.dataset.pay)paymentForm(payables.find(x=>x.id===b.dataset.pay));};
+ root.onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.printPurchase){printPurchaseReceipt(b.dataset.printPurchase);return;}if(b.dataset.cancelPurchase){cancelPurchase(b.dataset.cancelPurchase);return;}if(b.dataset.editSupplier)supplierForm(suppliers.find(x=>x.id===b.dataset.editSupplier));if(b.dataset.delSupplier){const id=b.dataset.delSupplier;if(purchases.some(x=>x.supplierId===id))return alert('Supplier sudah memiliki riwayat pembelian dan tidak dapat dihapus.');if(confirm('Hapus supplier ini?')){await remove('suppliers',id);mountPurchasing(root,user);}}if(b.dataset.pay)paymentForm(payables.find(x=>x.id===b.dataset.pay));};
+ async function cancelPurchase(purchaseId){
+  const purchase=purchases.find(x=>String(x.id)===String(purchaseId));
+  if(!purchase)return alert('Faktur pembelian tidak ditemukan.');
+  if(purchase.status==='cancelled')return alert('Faktur ini sudah dibatalkan.');
+  const payable=payables.find(x=>String(x.purchaseId)===String(purchase.id));
+  const paid=payments.filter(x=>payable&&String(x.payableId)===String(payable.id)).reduce((sum,x)=>sum+Number(x.amount||0),0);
+  if(paid>0)return alert('Pembatalan ditolak. Faktur tempo ini sudah memiliki pembayaran supplier sebesar '+rp(paid)+'. Selesaikan penanganan pembayaran terlebih dahulu.');
+  if(payable&&Number(payable.balance)!==Number(payable.amount))return alert('Pembatalan ditolak karena saldo utang faktur sudah berubah. Periksa riwayat pembayaran supplier.');
+  const lines=(purchase.items||[]).map(x=>({name:x.name,qty:Number(x.baseQty??(Number(x.qty||0)*Number(x.factor||1))),productId:x.productId}));
+  if(!lines.length||lines.some(x=>!x.productId||!(x.qty>0)))return alert('Rincian barang faktur tidak lengkap. Pembatalan otomatis dihentikan agar stok tidak salah.');
+  const summary=lines.map(x=>x.name+' — '+x.qty).join('\n');
+  if(!confirm('Batalkan faktur pembelian '+purchase.invoiceNo+'?\nSupplier: '+purchase.supplierName+'\n\nStok akan dikurangi kembali untuk barang berikut:\n'+summary+'\n\nRiwayat faktur tetap disimpan dengan status Dibatalkan.'))return;
+  try{
+   await atomic(['products','movements','purchases','payables'],st=>{
+    let remaining=lines.length,failed=false;
+    const apply=()=>{
+     if(failed||remaining!==0)return;
+     for(const line of lines){
+      const req=st.products.get(line.productId);
+      req.onsuccess=()=>{
+       const product=req.result;
+       if(!product||Number(product.stock||0)<line.qty){failed=true;try{req.transaction.abort()}catch{}return;}
+       product.stock=Number(product.stock||0)-line.qty;
+       product.updatedAt=stamp();
+       st.products.put(dbSafe(product));
+       st.movements.put(dbSafe({id:uid(),productId:product.id,productName:product.name,type:'pembatalan_pembelian',delta:-line.qty,note:'Pembatalan faktur '+purchase.invoiceNo+' · '+purchase.supplierName,time:stamp(),referenceId:purchase.id}));
+      };
+      req.onerror=()=>{failed=true;try{req.transaction.abort()}catch{}};
+     }
+     const current=st.purchases.get(purchase.id);
+     current.onsuccess=()=>{
+      const row=current.result;
+      if(!row||row.status==='cancelled'){failed=true;try{current.transaction.abort()}catch{}return;}
+      row.status='cancelled';row.cancelledAt=stamp();row.cancelledBy=String(user.name||user.id||'');row.cancellationNote='Stok dikembalikan dari faktur pembelian.';
+      st.purchases.put(dbSafe(row));
+     };
+     if(payable){const ap=st.payables.get(payable.id);ap.onsuccess=()=>{const row=ap.result;if(!row||Number(row.balance)!==Number(row.amount)){failed=true;try{ap.transaction.abort()}catch{}return;}row.status='cancelled';row.balance=0;row.cancelledAt=stamp();st.payables.put(dbSafe(row));};}
+    };
+    // Validate all product stocks before applying any stock reversal.
+    const checks=lines.map(line=>{const req=st.products.get(line.productId);req.onsuccess=()=>{if(!req.result||Number(req.result.stock||0)<line.qty){failed=true;try{req.transaction.abort()}catch{}return;}if(--remaining===0)apply();};req.onerror=()=>{failed=true;try{req.transaction.abort()}catch{}};});
+   });
+   alert('Faktur '+purchase.invoiceNo+' berhasil dibatalkan. Stok barang telah dikurangi kembali.');
+   mountPurchasing(root,user);
+  }catch(error){alert('Pembatalan tidak dilakukan. '+(error.message||'Periksa stok dan sinkronisasi, lalu coba lagi.'));}
+ }
  function supplierForm(s){modal((s?'Edit':'Tambah')+' Supplier','<div class="form-grid">'+field('name','Nama Perusahaan / Supplier',s?.name||'')+field('sales','Nama Sales',s?.salesName||'')+field('phone','Nomor WhatsApp',s?.phone||'','tel')+field('address','Alamat',s?.address||'')+'<div class="field"><label>Termin Pembayaran Default</label><select id="term"><option '+(s?.defaultTerm!=='Tempo'?'selected':'')+'>Tunai</option><option '+(s?.defaultTerm==='Tempo'?'selected':'')+'>Tempo</option></select></div></div>',async()=>{const name=$('#name').value.trim();if(!name)throw Error('Nama supplier wajib diisi.');await put('suppliers',{...(s||{}),id:s?.id||uid(),name,salesName:$('#sales').value.trim(),phone:$('#phone').value.trim(),address:$('#address').value.trim(),defaultTerm:$('#term').value});mountPurchasing(root,user);});}
  function purchaseForm(){
  let lines=[];
