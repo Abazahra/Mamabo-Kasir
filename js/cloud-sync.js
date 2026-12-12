@@ -255,11 +255,20 @@ export async function pendingSyncCount(){return (await all('syncQueue')).length;
 export async function cloudPull(){await ensureClient();if(!client||!session)throw Error('Login cloud diperlukan.');const {data,error}=await client.from('mambo_sync_records').select('entity,record_id,payload,deleted').eq('store_id',storeId);if(error)throw error;return data||[];}
 
 
+// Stok paket bundling dihitung dari ketersediaan seluruh komponennya.
+function publicProductAvailableStock(product,products,seen=new Set()){
+ if(!product)return 0;
+ if(!Array.isArray(product.bundle)||!product.bundle.length)return Math.max(0,Number(product.stock)||0);
+ const id=String(product.id);if(seen.has(id))return 0;
+ const next=new Set(seen);next.add(id);
+ const quantities=product.bundle.map(item=>{const child=products.find(x=>String(x.id)===String(item.productId)),qty=Number(item.qty);return child&&qty>0?Math.floor(publicProductAvailableStock(child,products,next)/qty):0;});
+ return quantities.length?Math.min(...quantities):0;
+}
 // Publikasi katalog hanya mengirim kolom aman; data HPP, stok, transaksi, dan payload internal tidak pernah dikirim.
 export async function publishPublicCatalog(products,categories,settings,mode='selected'){
  await ensureClient();
  if(!client||!session||!storeId)throw Error('Login Supabase sebagai pemilik toko diperlukan untuk menerbitkan katalog.');
- const visible=mode==='selected'?products.filter(p=>p.publicVisible===true):[];
+ const visible=mode==='selected'?products.filter(p=>p.publicVisible===true&&publicProductAvailableStock(p,products)>0):[];
  const categoryName=id=>categories.find(c=>c.id===id)?.name||'Lainnya';
  // Preserve the already-published image URL when this device has no local photo blob.
  // A checkbox-only catalog update must never overwrite image_url with null.
