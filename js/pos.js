@@ -299,11 +299,18 @@ async function cancelSale(tx,user,activeShift,privileged,root){
  const reason=prompt('Alasan pembatalan transaksi '+tx.receipt+':');
  if(reason===null)return;
  if(!reason.trim()){toast('Alasan pembatalan wajib diisi.');return;}
- const payments=Array.isArray(tx.payments)?tx.payments:[];
- const cashAmount=payments.filter(p=>String(p.method||'').toLowerCase()==='tunai').reduce((n,p)=>n+Number(p.amount||0),0);
- if(tx.sharedDrawer&&cashAmount>0){toast('Transaksi ini memakai laci kas bersama dan mengandung pembayaran tunai. Pembatalan perlu rekonsiliasi kas Owner terlebih dahulu; tidak ada perubahan dilakukan.');return;}
- if(!confirm('Batalkan struk '+tx.receipt+'?\nStok akan dikembalikan dan transaksi tetap tercatat dengan status Dibatalkan.'))return;
+ const payments=Array.isArray(tx.payments)?tx.payments:[],cashAmount=payments.filter(p=>String(p.method||'').toLowerCase()==='tunai').reduce((n,p)=>n+Number(p.amount||0),0);
+ const sharedCash=!!tx.sharedDrawer&&cashAmount>0;
+ if(sharedCash&&!privileged){toast('Pembatalan pembayaran tunai laci bersama hanya dapat dilakukan Owner. Silakan minta Owner.');return;}
+ if(!confirm('Batalkan struk '+tx.receipt+'?\nStok akan dikembalikan dan transaksi tetap tercatat dengan status Dibatalkan.'+(sharedCash?'\n\nPengembalian tunai '+rp(cashAmount)+' akan dicatat sebagai KAS KELUAR pada laci bersama.':'') ))return;
+ let refundEvent=null,refundKey='mambo_pending_owner_drawer_events';
  try{
+  if(sharedCash){
+   if(!navigator.onLine)throw Error('Owner harus online untuk mencatat pengembalian pada laci kas bersama.');
+   const cloud=await cloudStatus();if(!cloud.authenticated||!cloud.storeId)throw Error('Sesi Cloud Owner belum terverifikasi. Silakan login Cloud Owner terlebih dahulu.');
+   refundEvent={eventId:uid(),type:'cash_out',amount:cashAmount,note:'Pengembalian pembatalan struk '+tx.receipt+' · '+reason.trim()};
+   const pending=JSON.parse(localStorage.getItem(refundKey)||'[]');if(pending.length)throw Error('Masih ada pergerakan kas Owner yang belum tersinkron. Selesaikan melalui menu Shift & Laci Kas terlebih dahulu.');
+  }
   await atomic(['products','transactions','movements','shifts','receivables','auditLogs'],stores=>{
    const productReq=stores.products.getAll(),txReq=stores.transactions.get(tx.id),shiftReq=tx.shiftId?stores.shifts.get(tx.shiftId):null,receivableReq=stores.receivables.getAll();
    const reqs=[productReq,txReq,receivableReq,...(shiftReq?[shiftReq]:[])];let ready=0,failure=null;
@@ -318,15 +325,19 @@ async function cancelSale(tx,user,activeShift,privileged,root){
     if(shift){shift.sales=Math.max(0,Number(shift.sales||0)-Number(current.total||0));shift.cashSales=Math.max(0,Number(shift.cashSales||0)-cashAmount);stores.shifts.put(shift);}
     const receivable=(receivableReq.result||[]).find(x=>x.transactionId===current.id);
     if(receivable)stores.receivables.put({...receivable,balance:0,status:'cancelled',cancelledAt:now(),cancellationNote:reason.trim()});
-    stores.transactions.put({...current,status:'cancelled',cancelledAt:now(),cancelledBy:user.name,cancellationNote:reason.trim(),cancellationHistory:[...(current.cancellationHistory||[]),{at:now(),by:user.name,reason:reason.trim()}]});
-    stores.auditLogs.put({id:uid(),userId:user.id,userName:user.name,action:'CANCEL_SALE',entity:'transactions',recordId:current.id,description:'Pembatalan struk '+current.receipt+': '+reason.trim(),time:now()});
+    stores.transactions.put({...current,status:'cancelled',cancelledAt:now(),cancelledBy:user.name,cancellationNote:reason.trim(),cancellationHistory:[...(current.cancellationHistory||[]),{at:now(),by:user.name,reason:reason.trim(),cashRefund:sharedCash?cashAmount:0}]});
+    stores.auditLogs.put({id:uid(),userId:user.id,userName:user.name,action:'CANCEL_SALE',entity:'transactions',recordId:current.id,description:'Pembatalan struk '+current.receipt+': '+reason.trim()+(sharedCash?' · Pengembalian tunai '+rp(cashAmount):''),time:now()});
    };
    for(const req of reqs){req.onsuccess=finish;req.onerror=()=>{failure=req.error;try{stores.products.transaction.abort();}catch{}};}
   });
-  toast('Transaksi dibatalkan. Stok telah dikembalikan.');await mountTransactionHistory(root,user);
+  if(sharedCash){
+   const pending=JSON.parse(localStorage.getItem(refundKey)||'[]');pending.push(refundEvent);localStorage.setItem(refundKey,JSON.stringify(pending));
+   try{await appendOwnerDrawerEvent(refundEvent,user.name);localStorage.setItem(refundKey,JSON.stringify(JSON.parse(localStorage.getItem(refundKey)||'[]').filter(x=>x.eventId!==refundEvent.eventId)));toast('Transaksi dibatalkan. Stok dikembalikan dan pengembalian tunai tercatat pada laci kas bersama.');}
+   catch(drawerError){toast('Transaksi dibatalkan dan stok dikembalikan, tetapi pengembalian tunai masih menunggu sinkronisasi. Buka Shift & Laci Kas sebagai Owner sebelum menutup laci.');}
+  }else toast('Transaksi dibatalkan. Stok telah dikembalikan.');
+  await mountTransactionHistory(root,user);
  }catch(e){toast('Pembatalan gagal: '+(e.message||e));}
 }
-
 function openEdit(tx,products,user,activeShift,privileged,refresh,root){
  if(!privileged&&(!activeShift||tx.shiftId!==activeShift.id||tx.userId!==user.id)){toast('Kasir hanya dapat mengedit transaksi pada shift aktif miliknya.');return;}
  const wrap=document.createElement('div');wrap.className='modal-backdrop';
