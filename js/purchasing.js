@@ -142,8 +142,12 @@ export async function mountPurchasing(root,user){
   const text=(value,x,y,size=26,weight='400',color='#172033',align='left')=>{ctx.font=weight+' '+size+'px Arial, sans-serif';ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(value??''),x,y);};
   const rule=y=>{ctx.strokeStyle='#d9deea';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(width-pad,y);ctx.stroke();};
   let y=pad+12;
-  ctx.fillStyle='#5548e8';ctx.fillRect(pad,y,width-pad*2,10);y+=58;
-  text('MAMBO KASIR',pad,y,38,'700','#5548e8');text('STRUK PEMBELIAN BARANG',width-pad,y,24,'700','#172033','right');y+=54;
+  ctx.fillStyle='#5548e8';ctx.fillRect(pad,y,width-pad*2,10);y+=18;
+  const logo=new Image();logo.src='https://abazahra.github.io/Mamabo-Kasir/assets/mambo-app-icon.svg';
+  await new Promise((resolve,reject)=>{logo.onload=resolve;logo.onerror=()=>reject(new Error('Logo MAMBO KASIR gagal dimuat.'));});
+  ctx.drawImage(logo,pad,y,82,82);
+  text('MAMBO',pad+102,y+42,38,'700','#5548e8');text('KASIR',pad+104,y+70,18,'700','#64748b');
+  text('STRUK PEMBELIAN BARANG',width-pad,y+50,24,'700','#172033','right');y+=104;
   text('No. Faktur: '+p.invoiceNo,pad,y,24,'700');text('Tanggal: '+p.date,width-pad,y,24,'400','#172033','right');y+=42;
   text('Supplier: '+p.supplierName,pad,y,24);y+=42;
   text('Pembayaran: '+p.paymentType+(p.dueDate?'  |  Jatuh tempo: '+p.dueDate:''),pad,y,22,'400','#475569');y+=34;rule(y);y+=42;
