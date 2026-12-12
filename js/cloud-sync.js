@@ -259,7 +259,7 @@ export async function cloudPull(){await ensureClient();if(!client||!session)thro
 export async function publishPublicCatalog(products,categories,settings,mode='selected'){
  await ensureClient();
  if(!client||!session||!storeId)throw Error('Login Supabase sebagai pemilik toko diperlukan untuk menerbitkan katalog.');
- const visible=mode==='selected'?products.filter(p=>p.publicVisible===true):[];
+ const visible=mode==='selected'?products.filter(p=>p.publicVisible===true&&Number(p.stock)>0):[];
  const categoryName=id=>categories.find(c=>c.id===id)?.name||'Lainnya';
  // Preserve the already-published image URL when this device has no local photo blob.
  // A checkbox-only catalog update must never overwrite image_url with null.
