@@ -129,20 +129,51 @@ export async function mountPurchasing(root,user){
  $('#addLine').onclick=()=>{const p=products.find(x=>x.id===$('#product').value),qty=Number($('#qty').value),factor=Number($('#unit').value),unitPrice=Number($('#price').value);if(!p||!(qty>0)||!(factor>0)||!(unitPrice>=0))return alert('Pilih produk dan isi jumlah serta harga yang valid.');if(lines.some(x=>x.productId===p.id))return alert('Produk sudah ada dalam daftar; hapus baris lama bila ingin mengganti.');lines.push({productId:p.id,sku:p.sku,name:p.name,qty,factor,unitName:$('#unit').selectedOptions[0].text.split(' × ')[0],baseQty:qty*factor,unitPrice,baseCost:unitPrice/factor});update();};
  $('#lines').onclick=e=>{const b=e.target.closest('[data-remove-line]');if(b){lines=lines.filter(x=>x.productId!==b.dataset.removeLine);update();}};
  }
- function sendPurchaseReceiptWhatsApp(purchaseId){
+ async function sendPurchaseReceiptWhatsApp(purchaseId){
   const p=purchases.find(x=>String(x.id)===String(purchaseId));
   if(!p)return alert('Data faktur tidak ditemukan.');
   const supplier=suppliers.find(x=>String(x.id)===String(p.supplierId));
   let phone=String(supplier?.phone||'').replace(/[^0-9]/g,'');
-  if(phone.startsWith('0'))phone='62'+phone.slice(1);
-  else if(phone.startsWith('8'))phone='62'+phone;
-  if(!phone)return alert('Nomor WhatsApp supplier belum diisi. Buka Database Supplier, lalu lengkapi nomor WhatsApp.');
-  const lines=(p.items||[]).map((it,i)=>(i+1)+'. '+it.name+'\n   '+Number(it.qty||0)+' '+(it.unitName||'')+' × '+rp(it.unitPrice)+' = '+rp(Number(it.qty||0)*Number(it.unitPrice||0))).join('\n');
-  const message=['*MAMBO KASIR — STRUK PEMBELIAN*','No. Faktur: '+p.invoiceNo,'Tanggal: '+p.date,'Supplier: '+p.supplierName,'Pembayaran: '+p.paymentType+(p.dueDate?'\nJatuh tempo: '+p.dueDate:''),'','*Rincian Barang*',lines,'','*TOTAL: '+rp(p.total)+'*','Status: '+(p.status==='cancelled'?'DIBATALKAN':'AKTIF'),'Dicatat oleh: '+(p.userName||'-'),'','Dokumen dikirim dari MAMBO KASIR.'].join('\n');
-  const url='https://wa.me/'+phone+'?text='+encodeURIComponent(message);
-  const win=window.open(url,'_blank');
-  if(!win)alert('WhatsApp tidak dapat dibuka. Izinkan pop-up browser untuk situs MAMBO KASIR.');
+  if(phone.startsWith('0'))phone='62'+phone.slice(1);else if(phone.startsWith('8'))phone='62'+phone;
+  if(!phone)return alert('Nomor WhatsApp supplier belum diisi. Lengkapi nomor di Database Supplier.');
+  const items=p.items||[],width=900,pad=54,lineH=42,headerH=330,itemH=92,footerH=250,height=headerH+items.length*itemH+footerH;
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,width,height);
+  const text=(value,x,y,size=26,weight='400',color='#172033',align='left')=>{ctx.font=weight+' '+size+'px Arial, sans-serif';ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(value??''),x,y);};
+  const rule=y=>{ctx.strokeStyle='#d9deea';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(width-pad,y);ctx.stroke();};
+  let y=pad+12;
+  ctx.fillStyle='#5548e8';ctx.fillRect(pad,y,width-pad*2,10);y+=58;
+  text('MAMBO KASIR',pad,y,38,'700','#5548e8');text('STRUK PEMBELIAN BARANG',width-pad,y,24,'700','#172033','right');y+=54;
+  text('No. Faktur: '+p.invoiceNo,pad,y,24,'700');text('Tanggal: '+p.date,width-pad,y,24,'400','#172033','right');y+=42;
+  text('Supplier: '+p.supplierName,pad,y,24);y+=42;
+  text('Pembayaran: '+p.paymentType+(p.dueDate?'  |  Jatuh tempo: '+p.dueDate:''),pad,y,22,'400','#475569');y+=34;rule(y);y+=42;
+  text('RINCIAN BARANG',pad,y,22,'700','#64748b');y+=48;
+  text('PRODUK',pad,y,18,'700','#64748b');text('QTY',width-340,y,18,'700','#64748b','right');text('HARGA',width-210,y,18,'700','#64748b','right');text('JUMLAH',width-pad,y,18,'700','#64748b','right');y+=18;rule(y);
+  for(const it of items){
+   y+=48;
+   const name=String(it.name||'Produk');text(name.slice(0,38),pad,y,22,'600');
+   text(Number(it.qty||0)+' '+(it.unitName||''),width-340,y,20,'400','#172033','right');
+   text(rp(it.unitPrice),width-210,y,20,'400','#172033','right');
+   text(rp(Number(it.qty||0)*Number(it.unitPrice||0)),width-pad,y,20,'600','#172033','right');
+   y+=26;rule(y);
+  }
+  y+=58;text('TOTAL PEMBELIAN',pad,y,26,'700');text(rp(p.total),width-pad,y,34,'700','#5548e8','right');y+=54;
+  text('Status: '+(p.status==='cancelled'?'DIBATALKAN':'AKTIF'),pad,y,22,'700',p.status==='cancelled'?'#dc2626':'#16803d');y+=42;
+  text('Dicatat oleh: '+(p.userName||'-'),pad,y,20,'400','#475569');y+=60;rule(y);
+  text('Dokumen pembelian MAMBO KASIR',width/2,y+42,20,'400','#64748b','center');
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Gagal membuat gambar struk.')),'image/png'));
+  const file=new File([blob],'Struk-Pembelian-'+String(p.invoiceNo||'MAMBO').replace(/[^a-z0-9_-]/gi,'_')+'.png',{type:'image/png'});
+  const message='Struk pembelian MAMBO KASIR · Faktur '+p.invoiceNo+' · '+p.supplierName+' · Total '+rp(p.total);
+  if(navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){
+   try{await navigator.share({files:[file],title:'Struk Pembelian '+p.invoiceNo,text:message});return;}
+   catch(error){if(error?.name==='AbortError')return;}
+  }
+  const objectUrl=URL.createObjectURL(blob),a=document.createElement('a');a.href=objectUrl;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
+  const waUrl='https://wa.me/'+phone+'?text='+encodeURIComponent(message);
+  window.open(waUrl,'_blank');
+  alert('Gambar struk PNG sudah diunduh. Di WhatsApp, lampirkan gambar '+file.name dari folder Download sebelum menekan Kirim.');
  }
+
  function printPurchaseReceipt(purchaseId){const p=purchases.find(x=>String(x.id)===String(purchaseId));if(!p)return alert('Data faktur tidak ditemukan.');const win=window.open('','_blank','width=420,height=720');if(!win)return alert('Jendela cetak diblokir browser. Izinkan pop-up untuk situs MAMBO KASIR lalu coba lagi.');const rows=(p.items||[]).map((it,i)=>'<tr><td colspan="3" style="padding-top:8px">'+(i+1)+'. '+esc(it.name)+'</td></tr><tr><td>'+Number(it.qty||0)+' '+esc(it.unitName||'')+'</td><td style="text-align:right">'+rp(it.unitPrice)+'</td><td style="text-align:right">'+rp(Number(it.qty||0)*Number(it.unitPrice||0))+'</td></tr>').join('');win.document.open();win.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Struk Pembelian '+esc(p.invoiceNo)+'</title><style>*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#111;width:72mm;margin:0 auto;padding:5mm}h2,p{margin:0 0 6px}h2{text-align:center;font-size:16px}.brand-logo{display:block;width:22mm;height:22mm;object-fit:contain;margin:0 auto 3mm}.center{text-align:center}.line{border-top:1px dashed #333;margin:9px 0}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.total{font-weight:bold;font-size:14px}.foot{text-align:center;margin-top:14px;font-size:10px}@page{size:80mm auto;margin:3mm}@media print{body{width:auto;padding:0}}</style></head><body><img class="brand-logo" src="https://abazahra.github.io/Mamabo-Kasir/assets/mambo-app-icon.svg" alt="Logo MAMBO KASIR"><h2>MAMBO KASIR</h2><p class="center">STRUK PEMBELIAN BARANG</p><div class="line"></div><p>No. Faktur: '+esc(p.invoiceNo)+'</p><p>Tanggal: '+esc(p.date)+'</p><p>Supplier: '+esc(p.supplierName)+'</p><p>Pembayaran: '+esc(p.paymentType)+'</p>'+(p.dueDate?'<p>Jatuh tempo: '+esc(p.dueDate)+'</p>':'')+'<div class="line"></div><table>'+rows+'</table><div class="line"></div><table><tr class="total"><td>TOTAL</td><td colspan="2" style="text-align:right">'+rp(p.total)+'</td></tr></table><div class="line"></div><p>Dicatat oleh: '+esc(p.userName||'-')+'</p><p class="foot">Dokumen pembelian MAMBO KASIR</p></body></html>');win.document.close();win.focus();win.print();}
  function paymentForm(ap){if(!ap)return;modal('Pembayaran Utang · '+ap.invoiceNo,'<p><b>'+esc(ap.supplierName)+'</b><br>Sisa tagihan: <b>'+rp(ap.balance)+'</b></p>'+field('amount','Nominal pembayaran','0','number')+field('date','Tanggal pembayaran',today(),'date')+field('method','Metode / Referensi','Tunai'),async()=>{const amount=Number($('#amount').value),date=$('#date').value;if(!(amount>0)||amount>ap.balance)throw Error('Nominal harus lebih dari nol dan tidak melebihi sisa utang.');if(!date)throw Error('Tanggal pembayaran wajib diisi.');const payment={id:uid(),payableId:ap.id,supplierId:ap.supplierId,supplierName:ap.supplierName,amount,date,method:$('#method').value,createdAt:stamp(),userId:user.id};await atomic(['payables','supplierPayments'],st=>{const r=st.payables.get(ap.id);r.onsuccess=()=>{const v=r.result;if(!v||v.balance<amount)throw new Error('Sisa utang berubah. Muat ulang dan coba lagi.');v.balance-=amount;v.status=v.balance===0?'paid':'open';v.paidAt=v.status==='paid'?stamp():null;st.payables.put(v);};st.supplierPayments.put(payment);});mountPurchasing(root,user);});}
 }
